@@ -232,28 +232,30 @@
         </div>
         <div>
           <label for="f-district" class="fl">القضاء <span class="req">*</span></label>
-          <input type="text" id="f-district" list="districts-list" required placeholder="اختر أو اكتب القضاء" class="fi">
-          <datalist id="districts-list">
-            <option value="مركز الديوانية"><option value="عفك"><option value="الشامية"><option value="الحمزة">
-            <option value="الشنافية"><option value="غماس"><option value="السنية"><option value="الدغارة">
-            <option value="المهناوية"><option value="سومر"><option value="البدير"><option value="نفر">
-          </datalist>
+          <input type="text" id="f-district" list="districts-list" required autocomplete="off"
+            placeholder="اختر من القائمة أو اكتب" onchange="onDistrictChange()" class="fi">
+          <datalist id="districts-list"></datalist>
         </div>
         <div>
           <label for="f-area" class="fl">المنطقة <span class="req">*</span></label>
-          <input type="text" id="f-area" required placeholder="حي العروبة / محلة 304 / زقاق 12 / دار 7" class="fi">
+          <input type="text" id="f-area" list="areas-list" required autocomplete="off"
+            placeholder="اختر من القائمة أو اكتب" class="fi">
+          <datalist id="areas-list"></datalist>
+          <p id="area-hint" class="text-[11px] text-slate-500 mt-1">اختر القضاء أولاً لتظهر مناطقه.</p>
         </div>
         <div>
           <label for="f-education" class="fl">التحصيل الدراسي <span class="req">*</span></label>
           <select id="f-education" required class="fi">
             <option value="">-- اختر --</option>
-            <option>أمي</option><option>يقرأ ويكتب</option><option>ابتدائية</option><option>متوسطة</option>
+            <option>لا يقرأ ولا يكتب</option><option>يقرأ ويكتب</option><option>ابتدائية</option><option>متوسطة</option>
             <option>إعدادية</option><option>دبلوم</option><option>بكالوريوس</option><option>ماجستير</option><option>دكتوراه</option>
           </select>
         </div>
         <div class="md:col-span-2 lg:col-span-3">
           <label for="f-major" class="fl">التخصص <span class="req">*</span></label>
-          <input type="text" id="f-major" required placeholder="علوم حاسوب / محاسبة / بدون تخصص" class="fi">
+          <input type="text" id="f-major" list="majors-list" required autocomplete="off" value="لا يوجد"
+            placeholder="لا يوجد — أو اكتب التخصص" class="fi">
+          <datalist id="majors-list"></datalist>
         </div>
       </div>
 

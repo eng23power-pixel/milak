@@ -207,7 +207,200 @@ function setField(id, val, src) {
   el.classList.add('auto-filled');
   autoFilled[id] = src || true;
   if (id === 'f-phone') refreshCallBtns();
+  if (id === 'f-district') onDistrictChange();
   return true;
+}
+
+/* ============================================================
+   المفردات: قوائم جاهزة + كتابة حرّة + تعلّم ما يكتبه الموظف
+   القوائم محفوظة في الهاتف، فتعمل بلا إنترنت وتكبر مع الاستعمال.
+   ============================================================ */
+var PLACES = {
+   "مركز الديوانية": [],
+   "عفك": [],
+   "الشامية": [],
+   "الحمزة": [],
+   "الشنافية": [],
+   "غماس": [],
+   "السنية": [],
+   "الدغارة": [],
+   "المهناوية": [],
+   "سومر": [],
+   "البدير": [],
+   "نفر": [],
+   "أبو الخصيب": [
+    "البهادرية",
+    "الرباط الكبير",
+    "باب الميدان",
+    "حمدان",
+    "حي الرسول",
+    "سيد غريب",
+    "طريق الصحراء",
+    "عبدليان",
+    "عويسيان",
+    "فجة العرب",
+    "كوت الصالحي",
+    "محيلة",
+    "مركز أبو الخصيب",
+    "مناوي لجم",
+    "مهيجران",
+    "نهرخوز",
+    "يوسفان"
+   ],
+   "البصرة": [
+    "الاصمعي",
+    "البراضعية",
+    "البصرة القديمة",
+    "الجبيلة",
+    "الجنينة",
+    "الخليلية",
+    "الطويسة",
+    "الكباسي",
+    "المشراق القديم",
+    "حي الحسين",
+    "حي الشهداء",
+    "حي الغدير",
+    "دور الشرطة",
+    "علي الشرقي",
+    "مركز البصرة",
+    "نضران",
+    "هوير"
+   ],
+   "الهارثة": [
+    "أبو صخير",
+    "الخورة",
+    "الشلهة",
+    "اللطيف",
+    "بني مالك الشمالية"
+   ],
+   "خور الزبير": [
+    "المزارع",
+    "حي الانتصار",
+    "حي الباقر",
+    "حي الحسين",
+    "حي الرسول"
+   ],
+   "الزبير": [
+    "الجمهورية الثانية",
+    "حي الحسين",
+    "حي السلام",
+    "مركز الزبير"
+   ],
+   "القبلة": [
+    "الثيلة",
+    "حي الشهداء",
+    "حي القائم",
+    "مركز القبلة"
+   ],
+   "الدير": [
+    "مركز الدير"
+   ],
+   "القرنة": [
+    "الشرش"
+   ],
+   "المدينة": [
+    "العز"
+   ],
+   "المربد": [
+    "الزبير الشعيبة"
+   ],
+   "شط العرب": [
+    "الفيحاء"
+   ]
+  };
+
+var MAJORS = ['لا يوجد', 'علوم حاسوب', 'هندسة مدنية', 'هندسة كهرباء', 'هندسة ميكانيك',
+  'محاسبة', 'إدارة أعمال', 'اقتصاد', 'قانون', 'تربية', 'لغة عربية', 'لغة إنكليزية',
+  'رياضيات', 'فيزياء', 'كيمياء', 'علوم حياة', 'تمريض', 'صيدلة', 'طب', 'طب أسنان',
+  'علوم زراعية', 'إحصاء', 'جغرافية', 'تاريخ', 'علوم سياسية', 'إعلام', 'آثار'];
+
+var LS_LEARN = 'sd_vocab_v1';
+
+/** يوحّد صور الحرف للمقارنة فقط — القيمة تُحفظ كما كُتبت */
+function vnorm(s) {
+  return String(s == null ? '' : s).trim()
+    .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/ـ/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+function vocab() {
+  try {
+    var v = JSON.parse(localStorage.getItem(LS_LEARN) || '{}');
+    if (!v || typeof v !== 'object') v = {};
+    v.districts = v.districts || []; v.areas = v.areas || {}; v.majors = v.majors || [];
+    return v;
+  } catch (e) { return { districts: [], areas: {}, majors: [] }; }
+}
+function vocabSave(v) { try { localStorage.setItem(LS_LEARN, JSON.stringify(v)); } catch (e) { } }
+
+/** يدمج قائمة جاهزة مع متعلَّمة بلا تكرار (المطبَّع هو الميزان) */
+function mergeList(base, extra) {
+  var seen = {}, out = [];
+  (base || []).concat(extra || []).forEach(function (x) {
+    var s = String(x == null ? '' : x).trim(); if (!s) return;
+    var k = vnorm(s); if (seen[k]) return;
+    seen[k] = 1; out.push(s);
+  });
+  return out.sort(function (a, b) { return a.localeCompare(b, 'ar'); });
+}
+
+function allDistricts() {
+  var base = []; for (var k in PLACES) if (PLACES.hasOwnProperty(k)) base.push(k);
+  return mergeList(base, vocab().districts);
+}
+function areasOf(district) {
+  var v = vocab(), k = vnorm(district), base = [], learned = [], kk;
+  for (kk in PLACES) if (PLACES.hasOwnProperty(kk) && vnorm(kk) === k) base = PLACES[kk];
+  for (kk in v.areas) if (v.areas.hasOwnProperty(kk) && vnorm(kk) === k) learned = v.areas[kk];
+  return mergeList(base, learned);
+}
+function allMajors() { return mergeList(MAJORS, vocab().majors); }
+
+function fillList(id, items) {
+  var dl = $(id); if (!dl) return;
+  var h = '';
+  for (var i = 0; i < items.length; i++) h += '<option value="' + esc(items[i]) + '">';
+  dl.innerHTML = h;
+}
+
+function onDistrictChange() {
+  var d = ($('f-district').value || '').trim();
+  var list = areasOf(d);
+  fillList('areas-list', list);
+  var hint = $('area-hint');
+  if (hint) {
+    if (!d) hint.textContent = 'اختر القضاء أولاً لتظهر مناطقه.';
+    else if (!list.length) hint.textContent = 'لا مناطق محفوظة لهذا القضاء بعد — اكتبها وستُحفظ.';
+    else hint.textContent = list.length + ' منطقة جاهزة — أو اكتب غيرها.';
+  }
+}
+
+function refreshVocab() {
+  fillList('districts-list', allDistricts());
+  fillList('majors-list', allMajors());
+  onDistrictChange();
+}
+
+/** يحفظ ما كتبه الموظف إن لم يكن في القوائم، فيظهر له لاحقاً */
+function learnFrom(rec) {
+  if (!rec) return;
+  var v = vocab(), changed = false;
+  var d = String(rec.district || '').trim(), a = String(rec.area || '').trim(),
+      m = String(rec.major || '').trim();
+  var has = function (list, x) {
+    var k = vnorm(x);
+    for (var i = 0; i < list.length; i++) if (vnorm(list[i]) === k) return true;
+    return false;
+  };
+  if (d && !has(allDistricts(), d)) { v.districts.push(d); changed = true; }
+  if (d && a) {
+    var key = null, kk;
+    for (kk in v.areas) if (v.areas.hasOwnProperty(kk) && vnorm(kk) === vnorm(d)) key = kk;
+    if (!key) { key = d; v.areas[key] = v.areas[key] || []; }
+    if (!has(areasOf(d), a)) { v.areas[key].push(a); changed = true; }
+  }
+  if (m && !has(allMajors(), m)) { v.majors.push(m); changed = true; }
+  if (changed) { vocabSave(v); refreshVocab(); }
 }
 
 /* ===== الاتصال والواتساب بالرقم المُدخَل ===== */
@@ -281,6 +474,7 @@ function resetForm(clearCards) {
   $('nid-hint').className = 'text-[11px] text-slate-500 mt-1';
   $('nid-hint').textContent = '١٢ رقماً — أول أربعة منها سنة التولد.';
   refreshCallBtns();
+  onDistrictChange();
   if (clearCards) {
     pendingCards = {}; lastScan = {};
     ['national_front', 'national_back', 'residence'].forEach(function (k) {
@@ -434,6 +628,7 @@ document.addEventListener('DOMContentLoaded', function () {
       toast('أُضيف السجل — التسلسل ' + rec.serial);
       syncNow(true);
     }
+    learnFrom(rec);            // يحفظ القضاء والمنطقة والتخصص الجديدة للمرات القادمة
     saveRecords();
     renderTable();
     resetForm(true);
@@ -452,6 +647,8 @@ function editRecord(id) {
     var el = $('f-' + k); if (el) el.value = r[k] || '';
   });
   checkNid();
+  refreshCallBtns();
+  onDistrictChange();
   $('form-title').textContent = 'تعديل السجل';
   $('submit-btn-text').textContent = 'حفظ التعديلات';
   $('edit-mode-badge').classList.remove('hidden');
@@ -724,6 +921,7 @@ function startApp() {
   if (started) return;
   started = true;
   populateDateSelects();
+  refreshVocab();
   loadRecords();
   renderTable();
   updateEngineBadge();
