@@ -89,8 +89,68 @@
     });
   }
 
+  /* ===== القراءة الذكية عبر القاعدة =====
+     الصورة تُرسل إلى قاعدتك، وهي وحدها تملك مفتاح الذكاء.
+     النتيجة تُحوَّل إلى نصّ بصيغة «تسمية : قيمة» ثم تمرّ على المحلّلات نفسها،
+     فتبقى الحقول والفحوص (الشريط المقروء آلياً، تدقيق الاسم) كما هي. */
+  var SMART_ORDER = {
+    national_front: ['الاسم', 'اسم الاب', 'اسم الجد', 'اللقب', 'اسم الام'],
+    national_back: ['جهة الاصدار', 'تاريخ الاصدار', 'تاريخ النفاذ', 'محل الولادة', 'تاريخ الولادة', 'الرقم العائلي'],
+    residence: ['المحافظة', 'القضاء', 'الناحية', 'المحلة', 'الزقاق', 'الدار', 'التسلسل']
+  };
+
+  function smartTexts(f, docType) {
+    var keys = SMART_ORDER[docType] || [], ar = [], lat = [];
+    for (var i = 0; i < keys.length; i++) {
+      var v = String(f[keys[i]] == null ? '' : f[keys[i]]).trim();
+      if (v) ar.push(keys[i] + ' : ' + v);
+    }
+    if (docType === 'national_front' && f['الرقم الوطني']) lat.push(String(f['الرقم الوطني']).trim());
+    if (docType === 'national_back' && f['mrz']) lat.push(String(f['mrz']).replace(/\s*\n\s*/g, '\n').trim());
+    return { ar: ar.join('\n'), lat: lat.join('\n') };
+  }
+
+  function smart(dataUrl, docType) {
+    if (!root.SYNC || !root.SYNC.smartRead) return Promise.resolve(null);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return Promise.resolve(null);
+    return prep(dataUrl, { maxW: 1400 })
+      .then(function (small) { return root.SYNC.smartRead(small, docType); })
+      .then(function (r) {
+        if (!r || r.ok === false || !r.fields) return null;
+        return { fields: r.fields, model: r.model, filled: r.filled, of: r.of };
+      })
+      .catch(function () { return null; });
+  }
+
   /* قراءة مستمسك واحد */
   function scan(dataUrl, docType, opts) {
+    opts = opts || {};
+    var step = opts.onStep || function () { };
+    var P = root.IqParse;
+    var res = { docType: docType, engines: [] };
+
+    // ١) القراءة الذكية أولاً — أسرع وأدقّ حين يتوفّر الإنترنت والمفتاح
+    if (opts.smart !== false) {
+      step('القراءة الذكية…', 0.15);
+      return smart(dataUrl, docType).then(function (S) {
+        if (!S) return scanLocal(dataUrl, docType, opts);   // بلا إنترنت أو بلا مفتاح: محرّك الهاتف
+        var T = smartTexts(S.fields, docType);
+        var out = { docType: docType, engines: ['smart'], smart: true, image: dataUrl, raw: S.fields };
+        if (docType === 'national_front') out.fields = P.parseNationalFront(T.ar, T.lat);
+        else if (docType === 'national_back') out.fields = P.parseNationalBack(T.ar, T.lat);
+        else out.fields = P.parseResidence(T.ar, T.lat);
+        var n = 0, k;
+        for (k in out.fields) if (Object.prototype.hasOwnProperty.call(out.fields, k) && out.fields[k]) n++;
+        if (!n) return scanLocal(dataUrl, docType, opts);   // لم تخرج حقول: جرّب محرّك الهاتف
+        step('تمّت القراءة', 1);
+        return out;
+      });
+    }
+    return scanLocal(dataUrl, docType, opts);
+  }
+
+  /* القراءة داخل الهاتف — تعمل بلا إنترنت */
+  function scanLocal(dataUrl, docType, opts) {
     opts = opts || {};
     var step = opts.onStep || function () { };
     var P = root.IqParse;
@@ -147,5 +207,8 @@
     ['ara', 'eng'].forEach(function (l) { if (W[l]) { try { W[l].terminate(); } catch (e) { } W[l] = null; } });
   }
 
-  root.OCR = { hasNative: false, arabic: arabic, mrzRead: mrzRead, digits: digits, prep: prep, scan: scan, terminate: terminate };
+  root.OCR = {
+    hasNative: false, arabic: arabic, mrzRead: mrzRead, digits: digits, prep: prep,
+    scan: scan, scanLocal: scanLocal, smart: smart, smartTexts: smartTexts, terminate: terminate
+  };
 })(window);

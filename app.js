@@ -341,12 +341,13 @@ function handleDocScan(ev, docType) {
     if (merged._guess) notes.push('الاسم مقترح من قراءة الصورة — راجعه قبل الحفظ.');
     var ff = (lastScan.national_front || {}).fields;
     if (ff && ff.nameIncomplete) notes.push('لم يُقرأ اسم الجد أو اللقب بوضوح — أكمل الاسم الرباعي بنفسك.');
-    if (s.arabic && !s.key) notes.push('الأسماء العربية مقروءة داخل الهاتف وقد تحتاج تصحيحاً. لدقّة أعلى أضف مفتاح الذكاء الاصطناعي من الإعدادات.');
+    if (!res.smart) notes.push('قُرئت داخل الهاتف — راجع الأسماء. القراءة الذكية تحتاج إنترنت ومفتاحاً مضبوطاً في القاعدة.');
     if (res.cloudErr) notes.push('تعذّرت القراءة بالذكاء الاصطناعي (' + res.cloudErr + ') فاستُعمل محرّك الهاتف.');
     if (res.arabicErr) notes.push('تعذّرت قراءة العربية داخل الهاتف.');
 
     if (filled.length) {
-      setOcrStatus('success', 'قُرئت ' + DOC_LABEL[docType], 'مُلئ: ' + filled.join('، ') + ' — راجعها قبل الحفظ.', 1);
+      setOcrStatus('success', 'قُرئت ' + DOC_LABEL[docType] + (res.smart ? ' — قراءة ذكية' : ''),
+        'مُلئ: ' + filled.join('، ') + ' — راجعها قبل الحفظ.', 1);
       toast('مُلئ ' + filled.length + ' حقلاً تلقائياً');
     } else {
       setOcrStatus('error', 'لم تُستخرج حقول من ' + DOC_LABEL[docType],

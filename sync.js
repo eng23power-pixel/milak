@@ -115,9 +115,21 @@
     return post({ action: 'batch', device: deviceId(), token: authToken(), batch: info });
   }
 
+  /* القراءة الذكية: الصورة تذهب إلى قاعدتك، والقاعدة وحدها تملك مفتاح الذكاء.
+     لا يوجد أي مفتاح داخل هذه الصفحة، فلا يمكن سرقته من الموقع المنشور. */
+  function smartRead(imageDataUrl, docType) {
+    var b64 = String(imageDataUrl || '').replace(/^data:[^,]*,/, '');
+    if (!b64) return Promise.resolve({ ok: false, err: 'لا توجد صورة' });
+    return post({
+      action: 'ocr', device: deviceId(), token: authToken(),
+      docType: docType, mime: 'image/jpeg', image: b64
+    }, 120000);
+  }
+
   root.SYNC = {
     url: url, setUrl: setUrl, valid: valid, deviceId: deviceId, post: post,
     ping: ping, enqueue: enqueue, flush: flush, pending: pending,
-    queue: queue, setQueue: setQueue, closeBatch: closeBatchOnServer
+    queue: queue, setQueue: setQueue, closeBatch: closeBatchOnServer,
+    smartRead: smartRead
   };
 })(window);

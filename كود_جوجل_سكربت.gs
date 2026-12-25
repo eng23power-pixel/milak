@@ -103,6 +103,137 @@ function رموز_جديدة() {
   return 'تمّ تغيير ' + n + ' رمزاً';
 }
 
+/* ================== القراءة الذكية (Gemini) ==================
+   المفتاح يُخزَّن هنا في إعدادات السكربت ولا يصل متصفح الموظف أبداً،
+   فلا يستطيع أحد سرقته من الموقع المنشور على GitHub.
+   لضبطه: افتح الجدول ← قائمة «مِلاك» ← «ضبط مفتاح الذكاء».
+   ============================================================ */
+var GEMINI_FAST = 'gemini-3.1-flash-lite';   // سريع — يُجرَّب أولاً
+var GEMINI_DEEP = 'gemini-3.5-flash';        // أدقّ — يُجرَّب إن نقصت الحقول
+
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi().createMenu('مِلاك')
+      .addItem('ضبط مفتاح الذكاء', 'ضبط_مفتاح_الذكاء')
+      .addItem('فحص مفتاح الذكاء', 'فحص_مفتاح_الذكاء')
+      .addItem('حذف مفتاح الذكاء', 'حذف_مفتاح_الذكاء')
+      .addSeparator()
+      .addItem('تهيئة', 'تهيئة')
+      .addItem('رموز جديدة للموظفين', 'رموز_جديدة')
+      .addToUi();
+  } catch (e) { }
+}
+
+function ضبط_مفتاح_الذكاء() {
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.prompt('مفتاح الذكاء',
+    'الصق مفتاح Gemini API هنا. يُحفظ داخل السكربت ولا يظهر في الموقع.',
+    ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var k = str_(r.getResponseText());
+  if (!k) { ui.alert('لم تُدخل شيئاً.'); return; }
+  PropertiesService.getScriptProperties().setProperty('GEMINI_KEY', k);
+  ui.alert('حُفظ المفتاح. جرّب «فحص مفتاح الذكاء».');
+}
+
+function حذف_مفتاح_الذكاء() {
+  PropertiesService.getScriptProperties().deleteProperty('GEMINI_KEY');
+  SpreadsheetApp.getUi().alert('حُذف المفتاح. القراءة ستعود إلى محرّك الهاتف وحده.');
+}
+
+function فحص_مفتاح_الذكاء() {
+  var ui = SpreadsheetApp.getUi();
+  var key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
+  if (!key) { ui.alert('لا يوجد مفتاح محفوظ.'); return; }
+  try {
+    var res = UrlFetchApp.fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_FAST + ':generateContent',
+      {
+        method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+        headers: { 'x-goog-api-key': key },
+        payload: JSON.stringify({ contents: [{ parts: [{ text: 'قل: جاهز' }] }] })
+      });
+    ui.alert(res.getResponseCode() === 200
+      ? 'المفتاح يعمل. القراءة الذكية مفعّلة.'
+      : 'المفتاح مرفوض (' + res.getResponseCode() + '). راجعه.');
+  } catch (e) { ui.alert('تعذّر الفحص: ' + e); }
+}
+
+var OCR_FIELDS = {
+  national_front: ['الاسم', 'اسم الاب', 'اسم الجد', 'اللقب', 'اسم الام', 'الرقم الوطني', 'رقم التعريف'],
+  national_back: ['جهة الاصدار', 'تاريخ الاصدار', 'تاريخ النفاذ', 'محل الولادة', 'تاريخ الولادة', 'الرقم العائلي', 'mrz'],
+  residence: ['المحافظة', 'القضاء', 'الناحية', 'المحلة', 'الزقاق', 'الدار', 'التسلسل']
+};
+var OCR_TITLE = {
+  national_front: 'الوجه الأمامي للبطاقة الوطنية العراقية',
+  national_back: 'الوجه الخلفي للبطاقة الوطنية العراقية',
+  residence: 'بطاقة السكن العراقية'
+};
+
+function ocrPrompt_(docType) {
+  var keys = OCR_FIELDS[docType], out = [];
+  for (var i = 0; i < keys.length; i++) out.push('- ' + keys[i]);
+  return 'أنت قارئ مستمسكات عراقية. الصورة هي ' + OCR_TITLE[docType] + '.\n' +
+    'استخرج الحقول التالية حرفياً كما هي مكتوبة في الصورة، بلا تخمين وبلا إضافة:\n' +
+    out.join('\n') + '\n\nقواعد ملزمة:\n' +
+    '1) أعد JSON فقط، بلا أي شرح وبلا علامات تنسيق.\n' +
+    '2) المفاتيح هي الأسماء أعلاه حرفياً.\n' +
+    '3) حقل لم تجده أو لم تقرأه بثقة: اجعل قيمته "".\n' +
+    '4) الأرقام بالأرقام الإنكليزية (0-9). التواريخ بصيغة DD/MM/YYYY.\n' +
+    '5) لا تصحّح الأسماء ولا تكملها؛ انقلها كما ظهرت.\n' +
+    (docType === 'national_back'
+      ? '6) حقل mrz: الأسطر الثلاثة للشريط المقروء آلياً، كل سطر 30 خانة، مفصولة بسطر جديد، وحافظ على علامات < كما هي.\n'
+      : '');
+}
+
+function geminiRead_(key, model, b64, mime, docType) {
+  var res = UrlFetchApp.fetch(
+    'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
+    {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { 'x-goog-api-key': key },
+      payload: JSON.stringify({
+        contents: [{ parts: [
+          { inline_data: { mime_type: mime || 'image/jpeg', data: b64 } },
+          { text: ocrPrompt_(docType) }
+        ] }],
+        generationConfig: { temperature: 0, responseMimeType: 'application/json' }
+      })
+    });
+  if (res.getResponseCode() !== 200) {
+    return { ok: false, code: res.getResponseCode(), err: 'الخدمة ردّت ' + res.getResponseCode() };
+  }
+  var fields;
+  try {
+    var body = JSON.parse(res.getContentText());
+    fields = JSON.parse(body.candidates[0].content.parts[0].text);
+  } catch (e) { return { ok: false, err: 'ردّ غير مفهوم من الخدمة' }; }
+  var keys = OCR_FIELDS[docType], clean = {}, filled = 0;
+  for (var i = 0; i < keys.length; i++) {
+    var v = str_(fields[keys[i]]);
+    clean[keys[i]] = v;
+    if (v) filled++;
+  }
+  return { ok: true, fields: clean, filled: filled, of: keys.length, model: model };
+}
+
+/** يقرأ صورة مستمسك: السريع أولاً، والأدقّ إن جاءت الحقول ناقصة */
+function ocr_(body) {
+  var key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
+  if (!key) return { ok: false, err: 'القراءة الذكية غير مضبوطة', noKey: true };
+  var docType = str_(body.docType);
+  if (!OCR_FIELDS[docType]) return { ok: false, err: 'نوع مستمسك غير معروف' };
+  var b64 = str_(body.image).replace(/^data:[^,]*,/, '');
+  if (!b64) return { ok: false, err: 'لا توجد صورة' };
+  if (b64.length > 9000000) return { ok: false, err: 'الصورة كبيرة جداً' };
+
+  var fast = geminiRead_(key, GEMINI_FAST, b64, body.mime, docType);
+  if (fast.ok && fast.filled >= fast.of - 1) return fast;
+  var deep = geminiRead_(key, GEMINI_DEEP, b64, body.mime, docType);
+  if (deep.ok && (!fast.ok || deep.filled >= fast.filled)) return deep;
+  return fast.ok ? fast : deep;
+}
+
 /* ================== الموظفون ================== */
 function staffRows_() {
   var sh = sheet_(SHEET_STAFF, STAFF_HEADERS, [2, 3]);
@@ -188,6 +319,13 @@ function doPost(e) {
   // الدخول لا يحتاج قفلاً
   if (action === 'login') {
     try { return json_(login_(body.user, body.pin)); }
+    catch (err) { return json_({ ok: false, err: String(err && err.message || err) }); }
+  }
+
+  // القراءة الذكية: بلا قفل — تأخذ ثواني ولا يصحّ أن تعطّل حفظ بقية الموظفين
+  if (action === 'ocr') {
+    if (!authed_(body.token)) return json_({ ok: false, err: 'الجلسة غير صالحة — سجّل الدخول من جديد' });
+    try { return json_(ocr_(body)); }
     catch (err) { return json_({ ok: false, err: String(err && err.message || err) }); }
   }
 
