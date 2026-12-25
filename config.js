@@ -1,8 +1,5 @@
 /* ============================================================
-   رابط قاعدة البيانات
-   بعد نشر «كود_جوجل_سكربت.gs» في Apps Script، الصق الرابط المنتهي
-   بـ /exec بين علامتي التنصيص أدناه، واحفظ الملف.
-   مثال:
-     window.APP_CONFIG = { dbUrl: "https://script.google.com/macros/s/AKfy.../exec" };
+   رابط قاعدة البيانات — مضبوط مسبقاً فلا يحتاج الموظف أي إعداد.
+   لتغييره: بدّل الرابط أدناه (يجب أن ينتهي بـ /exec) واحفظ الملف.
    ============================================================ */
-window.APP_CONFIG = { dbUrl: "" };
+window.APP_CONFIG = { dbUrl: "https://script.google.com/macros/s/AKfycbwYwfBb-UA74PVxLRo_ocCFB74ypLDDHhIQUOj8TTowIlwXr6CleZRhFTiYsDp9Wrzc/exec" };
