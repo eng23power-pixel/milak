@@ -148,6 +148,12 @@ function حذف_مفتاح_الذكاء() {
   SpreadsheetApp.getUi().alert('حُذف المفتاح. القراءة ستعود إلى محرّك الهاتف وحده.');
 }
 
+/** يُشغَّل من المحرّر مرة واحدة ليطلب جوجل إذن الاتصال بالإنترنت */
+function منح_إذن_الإنترنت() {
+  UrlFetchApp.fetch('https://www.google.com/generate_204', { muteHttpExceptions: true });
+  return 'الإذن ممنوح — عد إلى الجدول وافحص المفتاح';
+}
+
 function فحص_مفتاح_الذكاء() {
   var ui = SpreadsheetApp.getUi();
   var key = PropertiesService.getScriptProperties().getProperty('GEMINI_KEY');
@@ -163,7 +169,15 @@ function فحص_مفتاح_الذكاء() {
     ui.alert(res.getResponseCode() === 200
       ? 'المفتاح يعمل. القراءة الذكية مفعّلة.'
       : 'المفتاح مرفوض (' + res.getResponseCode() + '). راجعه.');
-  } catch (e) { ui.alert('تعذّر الفحص: ' + e); }
+  } catch (e) {
+    var m = String(e);
+    if (/script\.external_request|ليس لديك إذن|do not have permission/i.test(m)) {
+      ui.alert('ينقص إذن الاتصال بالإنترنت.\n\n' +
+        'افتح محرّر Apps Script، واختر من قائمة الدوال في الأعلى:\n' +
+        '«منح_إذن_الإنترنت»، ثم اضغط «تشغيل»، ووافق على الأذونات.\n' +
+        'بعدها انشر «إصدار جديد»، وارجع إلى هنا.');
+    } else ui.alert('تعذّر الفحص: ' + m);
+  }
 }
 
 var OCR_FIELDS = {
@@ -333,7 +347,13 @@ function doPost(e) {
   if (action === 'ocr') {
     if (!authed_(body.token)) return json_({ ok: false, err: 'الجلسة غير صالحة — سجّل الدخول من جديد' });
     try { return json_(ocr_(body)); }
-    catch (err) { return json_({ ok: false, err: String(err && err.message || err) }); }
+    catch (err) {
+      var m = String(err && err.message || err);
+      if (/script\.external_request|ليس لديك إذن|do not have permission/i.test(m)) {
+        m = 'القاعدة لم تُمنح إذن الاتصال بالإنترنت — شغّل «منح_إذن_الإنترنت» من محرّر السكربت ثم انشر إصداراً جديداً';
+      }
+      return json_({ ok: false, err: m, noKey: true });
+    }
   }
 
   var lock = LockService.getScriptLock();

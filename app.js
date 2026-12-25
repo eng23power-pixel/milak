@@ -206,7 +206,41 @@ function setField(id, val, src) {
   el.value = val;
   el.classList.add('auto-filled');
   autoFilled[id] = src || true;
+  if (id === 'f-phone') refreshCallBtns();
   return true;
+}
+
+/* ===== الاتصال والواتساب بالرقم المُدخَل ===== */
+/** يحوّل الرقم العراقي إلى الصيغة الدولية بلا + : 07801234567 ← 9647801234567 */
+function intlPhone(v) {
+  var s = String(v || '').replace(/[٠-٩]/g, function (d) { return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)); })
+    .replace(/[^0-9]/g, '');
+  if (s.indexOf('00964') === 0) s = s.slice(5);
+  else if (s.indexOf('964') === 0) s = s.slice(3);
+  if (s.charAt(0) === '0') s = s.slice(1);
+  if (!/^7\d{9}$/.test(s)) return '';          // الهاتف العراقي: 7 ثم تسعة أرقام
+  return '964' + s;
+}
+
+function phoneValue() { return ($('f-phone') && $('f-phone').value) || ''; }
+
+function refreshCallBtns() {
+  var okNum = !!intlPhone(phoneValue());
+  var c = $('btn-call'), w = $('btn-wa');
+  if (c) c.disabled = !okNum;
+  if (w) w.disabled = !okNum;
+}
+
+function callPhone() {
+  var raw = String(phoneValue()).replace(/[^0-9]/g, '');
+  if (!intlPhone(raw)) { toast('رقم الهاتف غير صحيح', 'error'); return; }
+  window.location.href = 'tel:' + raw;        // الاتصال المحلي بالرقم كما كُتب
+}
+
+function waPhone() {
+  var n = intlPhone(phoneValue());
+  if (!n) { toast('رقم الهاتف غير صحيح', 'error'); return; }
+  window.open('https://wa.me/' + n, '_blank', 'noopener');
 }
 
 function readFormData(validate) {
@@ -246,6 +280,7 @@ function resetForm(clearCards) {
   $('scan-note').classList.add('hidden');
   $('nid-hint').className = 'text-[11px] text-slate-500 mt-1';
   $('nid-hint').textContent = '١٢ رقماً — أول أربعة منها سنة التولد.';
+  refreshCallBtns();
   if (clearCards) {
     pendingCards = {}; lastScan = {};
     ['national_front', 'national_back', 'residence'].forEach(function (k) {

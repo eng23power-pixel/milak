@@ -218,8 +218,17 @@
         </div>
         <div>
           <label for="f-phone" class="fl">رقم الهاتف <span class="req">*</span></label>
-          <input type="tel" id="f-phone" required maxlength="11" placeholder="07XXXXXXXXX" inputmode="numeric"
-            oninput="this.value=this.value.replace(/[^0-9]/g,'')" class="fi text-left tracking-wider" dir="ltr">
+          <div class="flex gap-2">
+            <input type="tel" id="f-phone" required maxlength="11" placeholder="07XXXXXXXXX" inputmode="numeric"
+              oninput="this.value=this.value.replace(/[^0-9]/g,'');refreshCallBtns()"
+              class="fi text-left tracking-wider flex-1" dir="ltr">
+            <button type="button" id="btn-call" onclick="callPhone()" title="اتصال"
+              class="shrink-0 w-11 rounded-xl bg-sky-600 text-white disabled:opacity-35 disabled:cursor-not-allowed"
+              disabled aria-label="اتصال بالرقم"><i class="fa-solid fa-phone"></i></button>
+            <button type="button" id="btn-wa" onclick="waPhone()" title="واتساب"
+              class="shrink-0 w-11 rounded-xl bg-emerald-600 text-white disabled:opacity-35 disabled:cursor-not-allowed"
+              disabled aria-label="واتساب للرقم"><i class="fa-brands fa-whatsapp"></i></button>
+          </div>
         </div>
         <div>
           <label for="f-district" class="fl">القضاء <span class="req">*</span></label>
