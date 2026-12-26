@@ -44,7 +44,8 @@ var TEXT_COLS = [4, 7, 8, 13, COL_ID];       // أعمدة تبقى نصاً ك�
 var BATCH_HEADERS = ['رقم الوجبة', 'عدد السجلات', 'اسم الموظف المُدخِل', 'هاتف الموظف',
   'اسم ملف الإكسل', 'وقت الإغلاق', 'الجهاز'];
 var STAFF_HEADERS = ['اسم الموظف', 'اسم الدخول (رقم الهاتف)', 'الرمز (٤ أرقام)',
-  'فعّال', 'آخر دخول', 'عدد السجلات', 'مفتاح الجلسة (لا تعدّله)'];
+  'فعّال', 'آخر دخول', 'عدد السجلات', 'مفتاح الجلسة (لا تعدّله)', 'صلاحية'];
+var COL_ROLE = 8;      // اكتب «مشرف» في هذا العمود لمن يُسمح له بالإحصاء والحذف
 
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))
@@ -255,9 +256,24 @@ function ocr_(body) {
   return fast.ok ? fast : deep;
 }
 
+/** يعيد الموظف صاحب المفتاح إن كان مشرفاً، وإلا null */
+function adminOf_(token) {
+  var t = str_(token); if (!t) return null;
+  var s = staffRows_();
+  for (var i = 0; i < s.rows.length; i++) {
+    if (s.rows[i].token && s.rows[i].token === t && s.rows[i].active && s.rows[i].admin) return s.rows[i];
+  }
+  return null;
+}
+
 /* ================== الموظفون ================== */
 function staffRows_() {
   var sh = sheet_(SHEET_STAFF, STAFF_HEADERS, [2, 3]);
+  // جداول أُنشئت قبل إضافة الصلاحية: نضيف العمود بلا مساس بما فيها
+  if (sh.getLastColumn() < STAFF_HEADERS.length) {
+    sh.getRange(1, STAFF_HEADERS.length).setValue(STAFF_HEADERS[STAFF_HEADERS.length - 1])
+      .setFontWeight('bold');
+  }
   var last = sh.getLastRow();
   if (last < 2) return { sh: sh, rows: [] };
   var vals = sh.getRange(2, 1, last - 1, STAFF_HEADERS.length).getValues();
@@ -270,7 +286,8 @@ function staffRows_() {
       pin: str_(vals[i][2]).replace(/^'/, ''),
       active: !/^(لا|no|false|0)$/i.test(str_(vals[i][3])),
       count: Number(vals[i][5]) || 0,
-      token: str_(vals[i][6])
+      token: str_(vals[i][6]),
+      admin: /مشرف|admin/i.test(str_(vals[i][7]))
     });
   }
   return { sh: sh, rows: rows };
@@ -318,6 +335,15 @@ function authed_(token) {
 }
 
 /** المعرّفات المحفوظة مسبقاً — لمنع التكرار عند إعادة الإرسال */
+/** يعيد ترقيم عمود «ت» بعد الحذف */
+function renumber_(sh) {
+  var last = sh.getLastRow();
+  if (last < 2) return;
+  var n = [];
+  for (var i = 1; i <= last - 1; i++) n.push([i]);
+  sh.getRange(2, 1, n.length, 1).setValues(n);
+}
+
 function existingIds_(sh) {
   var last = sh.getLastRow();
   var map = {};
@@ -416,6 +442,71 @@ function doPost(e) {
         bumpCount_(who, added);
       }
       return json_({ ok: true, saved: saved, total: Math.max(0, sh.getLastRow() - 1) });
+    }
+
+    /* ====== الإحصاء والمعالجة: للمشرف وحده ======
+       سحب كل السجلات أو حذفها حقٌّ لا يُعطى لكل موظف، فبيانات المواطنين
+       لا ينبغي أن تنزل إلى خمسين هاتفاً. اكتب «مشرف» في عمود الصلاحية لمن يُسمح له. */
+    if (action === 'all' || action === 'edit' || action === 'remove') {
+      var admin = adminOf_(body.token);
+      if (!admin) {
+        return json_({ ok: false, notAdmin: true,
+          err: 'هذه الشاشة للمشرف — اكتب «مشرف» في عمود الصلاحية بورقة الموظفين' });
+      }
+      var shd = sheet_(SHEET_DATA, HEADERS, TEXT_COLS);
+      var lastR = shd.getLastRow();
+
+      if (action === 'all') {
+        if (lastR < 2) return json_({ ok: true, rows: [], headers: HEADERS });
+        var vals = shd.getRange(2, 1, lastR - 1, HEADERS.length).getValues();
+        var rows = [];
+        for (var vi = 0; vi < vals.length; vi++) {
+          var v = vals[vi];
+          rows.push({
+            serial: v[0], batch: v[1], operatorName: str_(v[2]), operatorUser: phone_(v[3]),
+            fullName: str_(v[4]), motherName: str_(v[5]), nationalId: str_(v[6]).replace(/\D/g, ''),
+            birthDate: str_(v[7]), district: str_(v[8]), area: str_(v[9]),
+            education: str_(v[10]), major: str_(v[11]), phone: phone_(v[12]),
+            createdAt: str_(v[13]), savedAt: str_(v[14]), device: str_(v[15]), id: str_(v[16])
+          });
+        }
+        return json_({ ok: true, rows: rows, by: admin.name });
+      }
+
+      // موضع كل معرّف في الورقة
+      var idx = {}, ids = lastR > 1 ? shd.getRange(2, COL_ID, lastR - 1, 1).getValues() : [];
+      for (var ii = 0; ii < ids.length; ii++) {
+        var k = str_(ids[ii][0]); if (k) idx[k] = ii + 2;
+      }
+
+      if (action === 'edit') {
+        var eid = str_(body.id), r = idx[eid];
+        if (!r) return json_({ ok: false, err: 'لم أجد السجل في القاعدة' });
+        var F = body.fields || {};
+        var MAP = {
+          fullName: 5, motherName: 6, nationalId: 7, birthDate: 8, district: 9,
+          area: 10, education: 11, major: 12, phone: 13
+        };
+        var TXT = { nationalId: 1, birthDate: 1, phone: 1 }, n = 0, key;
+        for (key in MAP) {
+          if (!MAP.hasOwnProperty(key) || !F.hasOwnProperty(key)) continue;
+          var val = str_(F[key]);
+          if (key === 'nationalId') val = val.replace(/\D/g, '');
+          if (key === 'phone') val = phone_(val);
+          shd.getRange(r, MAP[key]).setValue(TXT[key] ? "'" + val : val);
+          n++;
+        }
+        return json_({ ok: true, changed: n, id: eid });
+      }
+
+      // remove: حذف من الأسفل إلى الأعلى كي لا تنزاح الصفوف
+      var del = [].concat(body.ids || []).map(str_).filter(Boolean);
+      var rowsToDel = [];
+      for (var di = 0; di < del.length; di++) if (idx[del[di]]) rowsToDel.push(idx[del[di]]);
+      rowsToDel.sort(function (a, b) { return b - a; });
+      for (var ri = 0; ri < rowsToDel.length; ri++) shd.deleteRow(rowsToDel[ri]);
+      if (rowsToDel.length) renumber_(shd);
+      return json_({ ok: true, removed: rowsToDel.length, asked: del.length });
     }
 
     return json_({ ok: false, err: 'إجراء غير معروف: ' + action });

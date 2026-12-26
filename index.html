@@ -88,6 +88,38 @@
   </nav>
 </div>
 
+<!-- الإحصاء والمعالجة -->
+<div id="aud-screen" class="hidden fixed inset-0 z-40 bg-slate-50 flex flex-col">
+  <div class="bg-navy-900 text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">
+    <button type="button" onclick="audClose()" class="w-9 h-9 rounded-lg bg-white/10 shrink-0" aria-label="إغلاق">
+      <i class="fa-solid fa-xmark"></i></button>
+    <div class="text-center min-w-0">
+      <p class="font-extrabold text-sm">الإحصاء والمعالجة</p>
+      <p id="aud-scope" class="text-[11px] text-sky-200">—</p>
+    </div>
+    <button type="button" onclick="audLoad()" class="w-9 h-9 rounded-lg bg-white/10 shrink-0" aria-label="تحديث">
+      <i class="fa-solid fa-rotate"></i></button>
+  </div>
+  <p id="aud-note" class="hidden text-[11px] font-bold text-amber-900 bg-amber-50 border-b border-amber-200 px-4 py-2"></p>
+  <div id="aud-body" class="flex-1 overflow-y-auto px-4 py-4"></div>
+  <div class="shrink-0 border-t border-slate-200 bg-white px-4 py-3 flex gap-2">
+    <button type="button" id="aud-del" onclick="audDelete()" disabled
+      class="px-4 h-12 rounded-2xl bg-rose-600 text-white font-bold text-sm disabled:opacity-35">
+      <i class="fa-solid fa-trash ml-1"></i><span id="aud-del-n">حذف المختار</span></button>
+    <button type="button" onclick="audExport()"
+      class="flex-1 h-12 rounded-2xl bg-excel-600 text-white font-extrabold text-sm">
+      <i class="fa-solid fa-file-excel ml-1"></i> الإكسل النهائي</button>
+  </div>
+  <div id="aud-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div class="absolute inset-0 bg-black/50" onclick="audModalClose()"></div>
+    <div class="relative bg-white rounded-3xl w-full max-w-md max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 bg-navy-900 text-white font-extrabold text-sm" id="aud-modal-title"></div>
+      <div class="flex-1 overflow-y-auto p-4" id="aud-modal-body"></div>
+      <div class="p-3 border-t border-slate-200 flex gap-2" id="aud-modal-foot"></div>
+    </div>
+  </div>
+</div>
+
 <!-- الإدخال السريع -->
 <div id="fast-screen" class="hidden fixed inset-0 z-40 bg-slate-50 flex flex-col">
   <div class="bg-navy-900 text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">
@@ -468,5 +500,6 @@
 <script src="voice.js"></script>
 <script src="app.js"></script>
 <script src="fast.js"></script>
+<script src="audit.js"></script>
 </body>
 </html>

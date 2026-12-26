@@ -1056,6 +1056,7 @@ var MENU_ITEMS = [
   { ic: 'fa-pen-to-square', t: 'الاستمارة الكاملة', d: 'كل الحقول في صفحة واحدة', f: "showSection('sec-form')" },
   { ic: 'fa-camera', t: 'تصوير المستمسكات', d: 'قراءة البطاقة وبطاقة السكن', f: "showSection('sec-cards')" },
   { ic: 'fa-table-list', t: 'سجلات الوجبة', d: 'مراجعة وتعديل ما أُدخل', f: "showSection('sec-table')" },
+  { ic: 'fa-chart-pie', t: 'الإحصاء والمعالجة', d: 'التكرار والتصحيح والإكسل النهائي', f: 'audOpen()' },
   { ic: 'fa-box-archive', t: 'الوجبات المصدَّرة', d: 'ملفات الإكسل السابقة', f: 'openBatches()' },
   { ic: 'fa-cloud-arrow-up', t: 'حالة الحفظ', d: 'إرسال ما لم يُرسل بعد', f: 'syncNow()' },
   { ic: 'fa-gear', t: 'الإعدادات', d: 'قاعدة البيانات والقراءة', f: 'openSettings()' },
