@@ -737,6 +737,7 @@ document.addEventListener('DOMContentLoaded', function () {
     learnFrom(rec);            // يحفظ القضاء والمنطقة والتخصص الجديدة للمرات القادمة
     saveRecords();
     renderTable();
+    refreshStartCount();
     resetForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
@@ -1028,6 +1029,7 @@ function startApp() {
   started = true;
   populateDateSelects();
   refreshVocab();
+  renderMenu();
   loadRecords();
   renderTable();
   updateEngineBadge();
@@ -1044,4 +1046,57 @@ function startApp() {
       toast('لم يُضبط رابط قاعدة البيانات — السجلات تُحفظ في الهاتف فقط', 'info');
     }, 1200);
   }
+}
+
+/* ============================================================
+   القائمة (ثلاث شرطات) وعزل الأقسام
+   ============================================================ */
+var MENU_ITEMS = [
+  { ic: 'fa-microphone-lines', t: 'الإدخال السريع', d: 'حقل واحد في الشاشة بالصوت', f: 'fastOpen()', hot: true },
+  { ic: 'fa-pen-to-square', t: 'الاستمارة الكاملة', d: 'كل الحقول في صفحة واحدة', f: "showSection('sec-form')" },
+  { ic: 'fa-camera', t: 'تصوير المستمسكات', d: 'قراءة البطاقة وبطاقة السكن', f: "showSection('sec-cards')" },
+  { ic: 'fa-table-list', t: 'سجلات الوجبة', d: 'مراجعة وتعديل ما أُدخل', f: "showSection('sec-table')" },
+  { ic: 'fa-box-archive', t: 'الوجبات المصدَّرة', d: 'ملفات الإكسل السابقة', f: 'openBatches()' },
+  { ic: 'fa-cloud-arrow-up', t: 'حالة الحفظ', d: 'إرسال ما لم يُرسل بعد', f: 'syncNow()' },
+  { ic: 'fa-gear', t: 'الإعدادات', d: 'قاعدة البيانات والقراءة', f: 'openSettings()' },
+  { ic: 'fa-right-from-bracket', t: 'الخروج', d: 'إنهاء جلسة الموظف', f: 'doLogout()', danger: true }
+];
+
+function renderMenu() {
+  var box = $('menu-items'); if (!box) return;
+  box.innerHTML = MENU_ITEMS.map(function (m) {
+    return '<button type="button" onclick="toggleMenu();' + m.f + '" ' +
+      'class="w-full flex items-center gap-3 px-3 py-3 rounded-2xl text-right border ' +
+      (m.hot ? 'bg-teal-50 border-teal-200' : m.danger ? 'bg-rose-50 border-rose-200' : 'bg-slate-50 border-slate-200') + '">' +
+      '<span class="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center shrink-0">' +
+      '<i class="fa-solid ' + m.ic + ' ' + (m.hot ? 'text-teal-600' : m.danger ? 'text-rose-600' : 'text-navy-800') + '"></i></span>' +
+      '<span class="min-w-0 flex-1"><span class="block text-sm font-extrabold ' +
+      (m.danger ? 'text-rose-700' : 'text-navy-900') + '">' + esc(m.t) + '</span>' +
+      '<span class="block text-[11px] text-slate-500 truncate">' + esc(m.d) + '</span></span></button>';
+  }).join('');
+}
+
+function toggleMenu() {
+  var d = $('menu-drawer'); if (!d) return;
+  var opening = d.classList.contains('hidden');
+  if (opening) renderMenu();
+  d.classList.toggle('hidden');
+  document.body.classList.toggle('overflow-hidden', opening);
+}
+
+/** يُظهر قسماً واحداً ويخفي أخواته، ثم ينتقل إليه */
+function showSection(id) {
+  ['sec-form', 'sec-cards', 'sec-table'].forEach(function (x) {
+    var el = $(x); if (el) el.classList.toggle('hidden', x !== id);
+  });
+  var t = $(id);
+  if (t) setTimeout(function () { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 40);
+}
+function openCardsSection() { showSection('sec-cards'); }
+
+/** عدّاد السجلات على بطاقة البدء */
+function refreshStartCount() {
+  var el = $('start-count'); if (!el) return;
+  var n = (window.records || []).length;
+  el.textContent = n ? ('السجلات (' + n + ')') : 'السجلات';
 }
