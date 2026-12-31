@@ -126,6 +126,9 @@ function onOpen() {
       .addItem('فحص مفتاح الذكاء', 'فحص_مفتاح_الذكاء')
       .addItem('حذف مفتاح الذكاء', 'حذف_مفتاح_الذكاء')
       .addSeparator()
+      .addItem('ضبط مفتاح نشر HR', 'ضبط_مفتاح_نشر_HR')
+      .addItem('فحص مفتاح نشر HR', 'فحص_مفتاح_نشر_HR')
+      .addSeparator()
       .addItem('تهيئة', 'تهيئة')
       .addItem('رموز جديدة للموظفين', 'رموز_جديدة')
       .addToUi();
@@ -356,6 +359,100 @@ function existingIds_(sh) {
   return map;
 }
 
+/* ================== نشر قسم HR ==================
+   المشرف يرفع القائمة من مِلاك، والسكربت يكتبها في مستودع الموقع على GitHub.
+   المفتاح محفوظ هنا ولا يصل المتصفح. أنشئه بصلاحية Contents: Read and write
+   على مستودع milak وحده (Fine-grained token).
+   ============================================================ */
+var HR_REPO = 'eng23power-pixel/milak';
+var HR_BRANCH = 'main';
+
+function ضبط_مفتاح_نشر_HR() {
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.prompt('مفتاح نشر HR', 'الصق مفتاح GitHub (Fine-grained) الخاص بمستودع milak.', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var k = str_(r.getResponseText());
+  if (!k) { ui.alert('لم تُدخل شيئاً.'); return; }
+  PropertiesService.getScriptProperties().setProperty('GITHUB_KEY', k);
+  ui.alert('حُفظ المفتاح. جرّب «فحص مفتاح نشر HR».');
+}
+function فحص_مفتاح_نشر_HR() {
+  var ui = SpreadsheetApp.getUi();
+  try {
+    var o = gh_('get', '');
+    ui.alert(o.permissions && o.permissions.push ? 'المفتاح يعمل ويستطيع النشر.' : 'المفتاح يقرأ فقط. أعطه Contents: Read and write.');
+  } catch (e) { ui.alert('المفتاح لا يعمل: ' + (e.message || e)); }
+}
+
+function gh_(method, path, body) {
+  var key = PropertiesService.getScriptProperties().getProperty('GITHUB_KEY');
+  if (!key) throw new Error('مفتاح نشر HR غير مضبوط — من الجدول: قائمة «مِلاك» ← «ضبط مفتاح نشر HR»');
+  var opt = {
+    method: method, muteHttpExceptions: true, contentType: 'application/json',
+    headers: { Authorization: 'Bearer ' + key, Accept: 'application/vnd.github+json' }
+  };
+  if (body) opt.payload = JSON.stringify(body);
+  var res = UrlFetchApp.fetch('https://api.github.com/repos/' + HR_REPO + path, opt), c = res.getResponseCode();
+  if (c < 200 || c > 299) throw new Error('GitHub ردّ ' + c + (c === 401 || c === 403 || c === 404 ? ' — راجع مفتاح النشر وصلاحيته' : ''));
+  return JSON.parse(res.getContentText() || '{}');
+}
+
+/** كل عملية commit واحد: إمّا تُنشر كاملة أو لا يتغيّر شيء */
+function hrPublish_(b) {
+  var ID = /^[a-z0-9][a-z0-9-]{1,40}$/, PART = /^[0-3][0-9a-f]$/, FILE = /^[a-z0-9][a-z0-9-]{1,60}\.(jpg|png|webp)$/;
+  var head = gh_('get', '/git/ref/heads/' + HR_BRANCH).object.sha;
+  var base = gh_('get', '/git/commits/' + head).tree.sha;
+  var cur = gh_('get', '/contents/hr/data/index.json?ref=' + head);
+  var man = JSON.parse(Utilities.newBlob(Utilities.base64Decode(String(cur.content).replace(/\s/g, ''))).getDataAsString('UTF-8'));
+  var tree = [], msg = '', i;
+  function dropList(id) {
+    for (var x = 0; x < man.lists.length; x++) if (man.lists[x].id === id) {
+      var L = man.lists.splice(x, 1)[0];
+      (L.parts || []).forEach(function (p) { tree.push({ path: 'hr/data/' + L.id + '/' + p + '.json', mode: '100644', type: 'blob', sha: null }); });
+      return x;
+    }
+    return -1;
+  }
+
+  if (b.op === 'list') {
+    var L = b.list || {}, parts = Object.keys(b.shards || {});
+    if (!ID.test(L.id || '') || !str_(L.title) || !parts.length) return { ok: false, err: 'بيانات القائمة ناقصة' };
+    if (man.lists.some(function (x) { return x.id === L.id; })) return { ok: false, err: 'المعرّف مستعمل' };
+    if (!parts.every(function (p) { return PART.test(p); })) return { ok: false, err: 'تقسيم غير صحيح' };
+    var at = 0;
+    if (b.replace) { at = dropList(str_(b.replace)); if (at < 0) return { ok: false, err: 'القائمة القديمة غير موجودة — حدّث الشاشة' }; }
+    var files = b.files || [];
+    for (i = 0; i < files.length; i++) {
+      if (!FILE.test(files[i].name || '')) return { ok: false, err: 'اسم صورة غير صحيح' };
+      tree.push({ path: 'hr/docs/' + files[i].name, mode: '100644', type: 'blob',
+        sha: gh_('post', '/git/blobs', { content: files[i].b64, encoding: 'base64' }).sha });
+    }
+    if (b.doc && files.length) {
+      man.docs.unshift({ id: str_(b.doc.id), title: str_(b.doc.title), date: str_(b.doc.date), files: files.map(function (f) { return f.name; }) });
+    }
+    parts.forEach(function (p) {
+      tree.push({ path: 'hr/data/' + L.id + '/' + p + '.json', mode: '100644', type: 'blob', content: String(b.shards[p]) });
+    });
+    L.parts = parts.sort();
+    man.lists.splice(at, 0, L);
+    msg = (b.replace ? 'HR: تحديث قائمة ' : 'HR: قائمة جديدة ') + L.title;
+  } else if (b.op === 'drop') {
+    if (dropList(str_(b.id)) < 0) return { ok: false, err: 'القائمة غير موجودة' };
+    msg = 'HR: حذف قائمة';
+  } else if (b.op === 'settings') {
+    man.contact = phone_(b.contact);
+    man.posts = (b.posts || []).slice(0, 30).map(function (p) { return { title: str_(p.title), text: str_(p.text), date: str_(p.date) }; });
+    msg = 'HR: الأخبار ورقم التواصل';
+  } else return { ok: false, err: 'عملية غير معروفة' };
+
+  man.updated = Utilities.formatDate(new Date(), 'Asia/Baghdad', 'yyyy-MM-dd');
+  tree.push({ path: 'hr/data/index.json', mode: '100644', type: 'blob', content: JSON.stringify(man, null, 1) });
+  var t = gh_('post', '/git/trees', { base_tree: base, tree: tree });
+  var c = gh_('post', '/git/commits', { message: msg, tree: t.sha, parents: [head] });
+  gh_('patch', '/git/refs/heads/' + HR_BRANCH, { sha: c.sha, force: false });
+  return { ok: true, manifest: man };
+}
+
 /* ================== الواجهة ================== */
 function doPost(e) {
   var body = {};
@@ -507,6 +604,13 @@ function doPost(e) {
       for (var ri = 0; ri < rowsToDel.length; ri++) shd.deleteRow(rowsToDel[ri]);
       if (rowsToDel.length) renumber_(shd);
       return json_({ ok: true, removed: rowsToDel.length, asked: del.length });
+    }
+
+    if (action === 'hr') {
+      if (!adminOf_(body.token)) {
+        return json_({ ok: false, notAdmin: true, err: 'إدارة HR للمشرف — اكتب «مشرف» في عمود الصلاحية بورقة الموظفين' });
+      }
+      return json_(hrPublish_(body));
     }
 
     return json_({ ok: false, err: 'إجراء غير معروف: ' + action });

@@ -47,6 +47,8 @@
         <i class="fa-solid fa-gear"></i> لم يُضبط رابط قاعدة البيانات — اضغط للضبط
       </button>
     </form>
+    <a href="hr/" class="mt-3 w-full py-3 rounded-xl bg-white/10 border border-white/20 text-white font-bold text-sm flex items-center justify-center gap-2">
+      <i class="fa-solid fa-magnifying-glass"></i> قسم HR — ابحث عن اسمك بلا دخول</a>
   </div>
 </div>
 
@@ -118,6 +120,16 @@
       <div class="p-3 border-t border-slate-200 flex gap-2" id="aud-modal-foot"></div>
     </div>
   </div>
+</div>
+
+<!-- إدارة HR -->
+<div id="hr-screen" class="hidden fixed inset-0 z-40 bg-slate-50 flex flex-col">
+  <div class="bg-navy-900 text-white px-4 py-3 flex items-center justify-between gap-2 shrink-0">
+    <button type="button" onclick="hrClose()" class="w-9 h-9 rounded-lg bg-white/10 shrink-0" aria-label="إغلاق"><i class="fa-solid fa-xmark"></i></button>
+    <p id="hr-title" class="font-extrabold text-sm">إدارة HR</p>
+    <span class="w-9"></span>
+  </div>
+  <div id="hr-body" class="flex-1 overflow-y-auto px-4 py-4"></div>
 </div>
 
 <!-- الإدخال السريع -->
@@ -501,5 +513,7 @@
 <script src="app.js"></script>
 <script src="fast.js"></script>
 <script src="audit.js"></script>
+<script src="hr/core.js"></script>
+<script src="hradmin.js"></script>
 </body>
 </html>

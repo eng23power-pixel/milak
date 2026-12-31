@@ -14,7 +14,7 @@ var K = {
 };
 
 var NATIVE = (typeof Native !== 'undefined' && Native);
-var APP_VERSION = '1.0.0';
+var APP_VERSION = '1.5.0';
 var records = [];
 var editingId = null;
 var pendingCards = {};     // صور المستمسكات قبل حفظ السجل
@@ -422,6 +422,9 @@ var MAJORS = ['لا يوجد', 'علوم حاسوب', 'هندسة مدنية', '
 
 var LS_LEARN = 'sd_vocab_v1';
 
+/** شهادات لا تخصص لها — يُملأ حقل التخصص عنها تلقائياً بـ«لا يوجد» (مطبَّعة عبر vnorm لتجاهل الهمزة/التاء المربوطة) */
+var BASIC_EDU_LEVELS = ['لا يقرأ ولا يكتب', 'يقرأ ويكتب', 'ابتدائية', 'متوسطة', 'إعدادية'].map(vnorm);
+
 /** يوحّد صور الحرف للمقارنة فقط — القيمة تُحفظ كما كُتبت */
 function vnorm(s) {
   return String(s == null ? '' : s).trim()
@@ -550,6 +553,8 @@ function readFormData(validate) {
     district: g('f-district'), area: g('f-area'), education: g('f-education'),
     major: g('f-major'), phone: g('f-phone')
   };
+  if (!o.education) o.education = 'ابتدائية'; // شهادة فارغة (مثلاً تجاوز الحقل في الإدخال السريع) تُملأ تلقائياً
+  if (BASIC_EDU_LEVELS.indexOf(vnorm(o.education)) !== -1) o.major = 'لا يوجد'; // هذه الشهادات لا تخصص لها
   if (validate) {
     var miss = Object.keys(o).filter(function (k) { return !o[k]; });
     if (miss.length) { toast('أكمل الحقول المطلوبة', 'error'); return null; }
@@ -1057,6 +1062,9 @@ var MENU_ITEMS = [
   { ic: 'fa-camera', t: 'تصوير المستمسكات', d: 'قراءة البطاقة وبطاقة السكن', f: "showSection('sec-cards')" },
   { ic: 'fa-table-list', t: 'سجلات الوجبة', d: 'مراجعة وتعديل ما أُدخل', f: "showSection('sec-table')" },
   { ic: 'fa-chart-pie', t: 'الإحصاء والمعالجة', d: 'التكرار والتصحيح والإكسل النهائي', f: 'audOpen()' },
+  { ic: 'fa-magnifying-glass', t: 'قسم HR', d: 'البحث في أسماء التعيينات والعقود', f: "window.open('hr/','_blank')" },
+  { ic: 'fa-comments', t: 'الرد الآلي', d: 'رابط يجيب السائلين — انسخه وضعه في صفحاتك', f: 'hrLinks()' },
+  { ic: 'fa-file-circle-plus', t: 'إدارة HR', d: 'إضافة قائمة جديدة وأخبار (للمشرف)', f: 'hrOpen()' },
   { ic: 'fa-box-archive', t: 'الوجبات المصدَّرة', d: 'ملفات الإكسل السابقة', f: 'openBatches()' },
   { ic: 'fa-cloud-arrow-up', t: 'حالة الحفظ', d: 'إرسال ما لم يُرسل بعد', f: 'syncNow()' },
   { ic: 'fa-gear', t: 'الإعدادات', d: 'قاعدة البيانات والقراءة', f: 'openSettings()' },
