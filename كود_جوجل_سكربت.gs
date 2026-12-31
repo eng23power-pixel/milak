@@ -399,12 +399,20 @@ function gh_(method, path, body) {
 
 /** كل عملية commit واحد: إمّا تُنشر كاملة أو لا يتغيّر شيء */
 function hrPublish_(b) {
-  var ID = /^[a-z0-9][a-z0-9-]{1,40}$/, PART = /^[0-3][0-9a-f]$/, FILE = /^[a-z0-9][a-z0-9-]{1,60}\.(jpg|png|webp)$/;
+  var ID = /^[a-z0-9][a-z0-9-]{1,40}$/, PART = /^[0-3][0-9a-f]$/, FILE = /^[a-z0-9][a-z0-9-]{1,60}\.(jpg|png|webp|pdf)$/;
   var head = gh_('get', '/git/ref/heads/' + HR_BRANCH).object.sha;
   var base = gh_('get', '/git/commits/' + head).tree.sha;
   var cur = gh_('get', '/contents/hr/data/index.json?ref=' + head);
   var man = JSON.parse(Utilities.newBlob(Utilities.base64Decode(String(cur.content).replace(/\s/g, ''))).getDataAsString('UTF-8'));
   var tree = [], msg = '', i;
+  function addFiles(files) {
+    for (var k = 0; k < files.length; k++) tree.push({ path: 'hr/docs/' + files[k].name, mode: '100644', type: 'blob',
+      sha: gh_('post', '/git/blobs', { content: files[k].b64, encoding: 'base64' }).sha });
+  }
+  function badName(files) { return !files.every(function (f) { return FILE.test(f.name || ''); }); }
+  function addDoc(d, files) {
+    man.docs.unshift({ id: str_(d.id), title: str_(d.title), date: str_(d.date), files: files.map(function (f) { return f.name; }) });
+  }
   function dropList(id) {
     for (var x = 0; x < man.lists.length; x++) if (man.lists[x].id === id) {
       var L = man.lists.splice(x, 1)[0];
@@ -422,20 +430,28 @@ function hrPublish_(b) {
     var at = 0;
     if (b.replace) { at = dropList(str_(b.replace)); if (at < 0) return { ok: false, err: 'القائمة القديمة غير موجودة — حدّث الشاشة' }; }
     var files = b.files || [];
-    for (i = 0; i < files.length; i++) {
-      if (!FILE.test(files[i].name || '')) return { ok: false, err: 'اسم صورة غير صحيح' };
-      tree.push({ path: 'hr/docs/' + files[i].name, mode: '100644', type: 'blob',
-        sha: gh_('post', '/git/blobs', { content: files[i].b64, encoding: 'base64' }).sha });
-    }
-    if (b.doc && files.length) {
-      man.docs.unshift({ id: str_(b.doc.id), title: str_(b.doc.title), date: str_(b.doc.date), files: files.map(function (f) { return f.name; }) });
-    }
+    if (badName(files)) return { ok: false, err: 'اسم ملف غير صحيح' };
+    addFiles(files);
+    if (b.doc && files.length) addDoc(b.doc, files);
     parts.forEach(function (p) {
       tree.push({ path: 'hr/data/' + L.id + '/' + p + '.json', mode: '100644', type: 'blob', content: String(b.shards[p]) });
     });
     L.parts = parts.sort();
     man.lists.splice(at, 0, L);
     msg = (b.replace ? 'HR: تحديث قائمة ' : 'HR: قائمة جديدة ') + L.title;
+  } else if (b.op === 'doc') {
+    var d = b.doc || {}, fs = b.files || [];
+    if (!ID.test(d.id || '') || !str_(d.title) || !fs.length || badName(fs)) return { ok: false, err: 'بيانات الملف ناقصة أو نوعه غير مقبول' };
+    if (man.docs.some(function (x) { return x.id === d.id; })) return { ok: false, err: 'المعرّف مستعمل' };
+    addFiles(fs); addDoc(d, fs);
+    msg = 'HR: ' + str_(d.title);
+  } else if (b.op === 'dropdoc') {
+    var n = -1;
+    man.docs.forEach(function (x, k) { if (x.id === str_(b.id)) n = k; });
+    if (n < 0) return { ok: false, err: 'الملف غير موجود' };
+    man.docs.splice(n, 1)[0].files.forEach(function (f) { tree.push({ path: 'hr/docs/' + f, mode: '100644', type: 'blob', sha: null }); });
+    man.lists.forEach(function (L) { if (L.docs) L.docs = L.docs.filter(function (x) { return x !== str_(b.id); }); });
+    msg = 'HR: حذف ملف';
   } else if (b.op === 'drop') {
     if (dropList(str_(b.id)) < 0) return { ok: false, err: 'القائمة غير موجودة' };
     msg = 'HR: حذف قائمة';

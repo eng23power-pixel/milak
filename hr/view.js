@@ -45,7 +45,9 @@
     }
     v.querySelector('b').textContent = title;
     v.querySelector('.vb').innerHTML = files.map(function (f) {
-      return '<figure><img src="' + esc(f) + '" alt="' + esc(title) + '"><a class="b1" download href="' + esc(f) + '"><i class="fa-solid fa-download"></i> تنزيل</a></figure>';
+      var pdf = /\.pdf$/i.test(f);
+      return '<figure>' + (pdf ? '<a class="b1" target="_blank" rel="noopener" href="' + esc(f) + '"><i class="fa-solid fa-file-pdf"></i> فتح ملف PDF</a>' : '<img src="' + esc(f) + '" alt="' + esc(title) + '">') +
+        '<a class="b1" download href="' + esc(f) + '"><i class="fa-solid fa-download"></i> تنزيل</a></figure>';
     }).join('');
     v.classList.add('on');
   }

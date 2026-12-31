@@ -14,7 +14,7 @@ var K = {
 };
 
 var NATIVE = (typeof Native !== 'undefined' && Native);
-var APP_VERSION = '1.5.0';
+var APP_VERSION = '1.5.1';
 var records = [];
 var editingId = null;
 var pendingCards = {};     // صور المستمسكات قبل حفظ السجل

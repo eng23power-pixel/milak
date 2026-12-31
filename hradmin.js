@@ -29,6 +29,13 @@ function hrHome() {
   $('hr-body').innerHTML =
     hrBox('إضافة قائمة من Excel', '<p class="text-xs text-slate-600 mb-3">اختر ملف القائمة كما صدر. ستراجع الأعمدة قبل النشر.</p>' +
       '<input type="file" id="hr-file" accept=".xlsx,.xls,.csv" class="fi" onchange="hrRead(this.files[0])">') +
+    hrBox('نشر أمر أو كتاب وحده (PDF أو صور)', '<p class="text-xs text-slate-600 mb-3">يظهر للناس كما هو في «الأوامر والكتب»، فتأكد أنه لا يحوي أرقام هواتف أو بطاقات. لا تدخل أسماؤه في البحث، فالأسماء تُضاف من Excel.</p>' +
+      '<input id="hr-df" type="file" accept="application/pdf,.pdf,image/*" multiple class="fi">' +
+      '<label class="fl mt-3" for="hr-dn">عنوان الأمر أو الكتاب</label><input id="hr-dn" class="fi" placeholder="الأمر الإداري رقم … في …">' +
+      hrBtn('نشر الملف', 'hrDoc()', 'bg-teal-600 text-white') + '<p id="hr-dm" class="text-xs font-bold mt-2 text-slate-600"></p>' +
+      (m.docs || []).map(function (o, i) {
+        return '<div class="flex items-center gap-2 py-2 border-b border-slate-100"><span class="flex-1 min-w-0 text-sm">' + esc(o.title) + '</span><button type="button" onclick="hrDocDrop(' + i + ')" class="px-3 h-10 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold">حذف</button></div>';
+      }).join('')) +
     hrBox('القوائم المنشورة', m.lists.map(function (d, i) {
       return '<div class="flex items-center gap-2 py-2.5 border-b border-slate-100"><span class="flex-1 min-w-0 text-sm font-bold">' + esc(d.title) +
         '</span><span class="text-xs text-slate-500">' + Number(d.count).toLocaleString('en') + '</span>' +
@@ -89,7 +96,7 @@ function hrReview() {
       '<label class="fl mt-3" for="hr-pl">مكان المراجعة (اختياري)</label><input id="hr-pl" class="fi">' +
       '<label class="fl mt-3" for="hr-pp">المستمسكات المطلوبة، كل واحد في سطر (اختياري)</label><textarea id="hr-pp" rows="3" class="fi"></textarea>' +
       '<label class="fl mt-3" for="hr-nt">ملاحظة (اختياري)</label><textarea id="hr-nt" rows="2" class="fi"></textarea></div>' +
-      '<label class="fl mt-3" for="hr-im">صور الأمر الإداري أو الكتاب (اختياري)</label><input id="hr-im" type="file" accept="image/*" multiple class="fi">' +
+      '<label class="fl mt-3" for="hr-im">ملف الأمر الإداري أو الكتاب: PDF أو صور (اختياري)</label><input id="hr-im" type="file" accept="application/pdf,.pdf,image/*" multiple class="fi">' +
       '<label class="fl mt-3" for="hr-dt">عنوان الأمر أو الكتاب</label><input id="hr-dt" class="fi" placeholder="الأمر الإداري رقم … في …">' +
       hrBtn('نشر', 'hrPublish()', 'bg-teal-600 text-white') + hrBtn('رجوع', 'hrHome()', 'bg-slate-100 text-slate-700') +
       '<p id="hr-msg" class="text-xs font-bold mt-2 text-slate-600"></p>');
@@ -108,6 +115,44 @@ function hrImage(file) {
     im.onerror = function () { no(new Error('تعذّرت قراءة الصورة ' + file.name)); };
     im.src = u;
   });
+}
+
+/** PDF يُرفع كما هو، والصور تُصغَّر */
+function hrFiles(files) {
+  var size = files.reduce(function (s, f) { return s + (/pdf$/i.test(f.type || f.name) ? f.size : 0); }, 0);
+  if (size > 15 * 1048576) return Promise.reject(new Error('حجم ملفات PDF أكبر من 15 ميغابايت — اضغط الملف أو قسّمه'));
+  return Promise.all(files.map(function (f) {
+    if (!/pdf$/i.test(f.type || f.name)) return hrImage(f).then(function (b) { return { ext: 'jpg', b64: b }; });
+    return new Promise(function (ok, no) {
+      var r = new FileReader();
+      r.onload = function () { ok({ ext: 'pdf', b64: String(r.result).split(',')[1] }); };
+      r.onerror = function () { no(new Error('تعذّرت قراءة الملف ' + f.name)); };
+      r.readAsDataURL(f);
+    });
+  }));
+}
+function hrNamed(id, a) { return a.map(function (x, i) { return { name: id + '-' + (i + 1) + '.' + x.ext, b64: x.b64 }; }); }
+
+function hrDoc() {
+  if (HRA.busy) return;
+  var msg = function (t) { if ($('hr-dm')) $('hr-dm').textContent = t; };
+  var files = [].slice.call($('hr-df').files), title = $('hr-dn').value.trim();
+  if (!files.length) { toast('اختر الملف', 'error'); return; }
+  if (!title) { toast('اكتب عنوان الأمر أو الكتاب', 'error'); return; }
+  var id = 'd-' + Date.now().toString(36), today = new Date(Date.now() + 108e5).toISOString().slice(0, 10);
+  msg('أرفع الملف…');
+  hrFiles(files).then(function (a) {
+    return hrSend({ op: 'doc', doc: { id: id, title: title, date: today }, files: hrNamed(id, a) });
+  }).then(function (r) { if (r) { toast('نُشر الملف. يظهر للناس خلال دقيقتين', 'success'); hrHome(); } })
+    .catch(function (e) { msg(e.message || String(e)); toast(e.message || String(e), 'error'); });
+}
+function hrDocDrop(i) {
+  var o = HRA.man.docs[i];
+  $('hr-body').innerHTML = hrBox('حذف «' + esc(o.title) + '»؟', '<p class="text-sm">يُحذف من صفحة البحث والرد الآلي.</p>' +
+    hrBtn('حذف الملف', "hrDocDropYes('" + o.id + "')", 'bg-rose-600 text-white') + hrBtn('رجوع', 'hrHome()', 'bg-slate-100 text-slate-700'));
+}
+function hrDocDropYes(id) {
+  hrSend({ op: 'dropdoc', id: id }).then(function (r) { if (r) { toast('حُذف الملف', 'success'); hrHome(); } }).catch(function (e) { toast(e.message, 'error'); });
 }
 
 /** يبني صفوف القائمة؛ وعند الإضافة إلى قائمة قائمة يدمجها بلا تكرار */
@@ -162,7 +207,7 @@ function hrPublish() {
     // صفوف متطابقة تماماً في المصدر تُحسب مرة واحدة عند الدمج
     return o;
   }) : Promise.resolve([]);
-  Promise.all([prev, Promise.all(imgs.map(hrImage))]).then(function (a) {
+  Promise.all([prev, hrFiles(imgs)]).then(function (a) {
     var mg = hrMerge(old, a[0], pick.map(function (i) { return HRA.head[i]; }), fresh), L;
     if (old) { L = JSON.parse(JSON.stringify(old)); delete L.parts; }
     else {
@@ -176,7 +221,7 @@ function hrPublish() {
     var body = { op: 'list', list: L, shards: {}, replace: old ? old.id : '' }, sh = HR.split(mg.rows);
     Object.keys(sh).forEach(function (k) { body.shards[k] = JSON.stringify(sh[k]); });
     if (a[1].length) {
-      body.files = a[1].map(function (b, i) { return { name: id + '-' + (i + 1) + '.jpg', b64: b }; });
+      body.files = hrNamed(id, a[1]);
       body.doc = { id: 'd-' + id, title: dt, date: today };
       L.docs = (L.docs || []).concat('d-' + id);
     }
